@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WorldTrip AI - Planner & Hotels</title>
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
+
+<style>
+:root {
+  --cream:#f6f2ec; --cream2:#ede7dd; --cream3:#d8cfc2;
+  --teal:#26796c; --teal2:#1a5a50; --tlt:#e6f3f1;
+  --ink:#1a1714; --ink2:#3c3830; --ink3:#6a6258;
+  --gold:#c4a270; --danger:#e53935;
+  --sh:0 2px 10px rgba(0,0,0,.06); --sh-hover:0 8px 25px rgba(0,0,0,.12);
+}
+
+* { box-sizing:border-box; margin:0; padding:0; font-family:"Heebo",sans-serif; }
+body { background:var(--cream); color:var(--ink); height:100vh; display:flex; flex-direction:column; overflow:hidden; -webkit-font-smoothing:antialiased; }
+
+/* טופ-בר וניווט ראשי */
+.topbar { height:65px; background:var(--ink); display:flex; justify-content:space-between; align-items:center; padding:0 20px; flex-shrink:0; z-index:50; }
+.logo { font-size:22px; font-weight:900; color:#fff; }
+.logo b { color:var(--gold); }
+
+.main-nav { display:flex; gap:15px; }
+.nav-btn { background:transparent; color:rgba(255,255,255,0.5); border:none; font-size:16px; font-weight:800; cursor:pointer; padding:6px 12px; border-bottom:3px solid transparent; transition:0.2s; }
+.nav-btn:hover { color:#fff; }
+.nav-btn.active { color:#fff; border-bottom-color:var(--gold); }
+
+.btn-save { background:var(--teal); color:#fff; border:none; padding:8px 16px; border-radius:8px; font-weight:800; font-size:14px; cursor:pointer; transition:0.2s; }
+.btn-save:hover { background:var(--teal2); }
+
+/* מסגרת תוכן (View) */
+.view-container { flex:1; display:flex; flex-direction:column; overflow:hidden; position:relative; }
+
+/* ========================================================
+   1. אזור הלו"ז המרכזי (Planner)
+   ======================================================== */
+#plannerView { display:flex; flex-direction:column; height:100%; width:100%; background:var(--cream); }
+
+.day-tabs { display:flex; gap:10px; background:#fff; padding:12px 20px; overflow-x:auto; flex-shrink:0; border-bottom:1px solid var(--cream3); z-index:40; }
+.day-tabs::-webkit-scrollbar { display:none; }
+.day-tab { background:#fff; color:var(--ink); border:1px solid var(--cream3); padding:8px 20px; border-radius:99px; font-weight:700; font-size:14px; cursor:grab; white-space:nowrap; transition:0.2s; box-shadow:0 2px 4px rgba(0,0,0,0.02); }
+.day-tab:hover { border-color:var(--teal); }
+.day-tab.active { background:var(--teal); color:#fff; border-color:var(--teal); box-shadow:0 4px 10px rgba(38,121,108,0.2); }
+.day-tab.sortable-ghost { opacity:0.3; }
+
+.plan-scroll { flex:1; overflow-y:auto; padding:20px 20px 120px 20px; } 
+
+.day-container { display:none; flex-direction:column; gap:15px; animation:fadeIn 0.3s ease; position:relative; max-width:800px; margin:0 auto; }
+.day-container.active { display:flex; }
+@keyframes fadeIn { from{opacity:0; transform:translateY(10px);} to{opacity:1; transform:translateY(0);} }
+
+.day-title-bar { background:transparent; color:var(--ink); padding:5px 5px 15px 5px; font-size:22px; font-weight:900; display:flex; align-items:center; gap:10px; margin-bottom:5px; border-bottom:2px dashed var(--cream3); }
+
+/* כרטיסיית אתר לו"ז */
+.site-card { background:#fff; border-radius:20px; box-shadow:var(--sh); overflow:hidden; position:relative; border:1px solid var(--cream3); transition:0.2s; display:flex; flex-direction:column; margin-bottom:20px; }
+.site-card:hover { box-shadow:var(--sh-hover); border-color:var(--cream3); }
+
+.site-media { position:relative; width:100%; padding:0; background:var(--cream2); }
+.site-media img, .site-media iframe { width:100%; height:180px; object-fit:cover; border-radius:20px 20px 0 0; display:block; border:none; }
+.floating-badges { position:absolute; top:12px; left:12px; right:12px; display:flex; justify-content:space-between; align-items:flex-start; pointer-events:none; }
+
+.btn-remove { pointer-events:auto; background:rgba(255,255,255,0.95); width:32px; height:32px; border-radius:50%; color:var(--danger); border:none; box-shadow:0 2px 8px rgba(0,0,0,0.15); font-size:14px; font-weight:bold; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:0.2s; }
+.btn-remove:hover { background:var(--danger); color:#fff; }
+.book-grid .btn-remove { display:none; } 
+
+.site-duration { pointer-events:auto; background:rgba(255,255,255,0.95); padding:6px 14px; border-radius:99px; font-size:12px; font-weight:800; color:var(--ink); box-shadow:0 2px 8px rgba(0,0,0,0.15); display:inline-flex; align-items:center; gap:5px; }
+.book-grid .site-duration { display:none; }
+
+.site-info { padding:20px; display:flex; flex-direction:column; }
+.site-head { margin-bottom:10px; } 
+.site-head h3 { font-size:20px; font-weight:900; color:var(--ink); margin:0; line-height:1.2; }
+
+/* ביטול חיתוך הטקסט (Line-clamp הוסר) */
+.site-desc { color:var(--ink2); line-height:1.5; font-size:14px; margin-bottom:15px; display:block; overflow:visible; }
+
+.pros-cons-inline { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:15px; }
+.pc-box { padding:10px 12px; border-radius:12px; font-size:13px; line-height:1.4; }
+.pc-box.pros-bg { background:#e8f5e9; }
+.pc-box.cons-bg { background:#ffebee; }
+.pc-box b { display:block; margin-bottom:6px; color:var(--ink); font-size:13px; }
+.pc-box ul { padding-right:16px; margin:0; }
+.pc-box li { margin-bottom:4px; color:var(--ink2); font-size:12px; }
+
+.transit-connector { background:var(--tlt); color:var(--teal2); padding:10px; border-radius:10px; font-weight:800; font-size:13px; display:flex; justify-content:center; align-items:center; gap:8px; margin-top:auto; }
+
+.site-controls-row { display:flex; gap:10px; justify-content:center; border-top:1px dashed var(--cream3); padding-top:15px; margin-top:15px; }
+.btn-move { background:var(--cream2); color:var(--ink); border:none; padding:8px 16px; border-radius:8px; font-size:13px; font-weight:700; cursor:pointer; transition:0.2s; display:flex; align-items:center; gap:6px; }
+.btn-move:hover { background:var(--cream3); }
+.book-grid .site-controls-row { display:none; }
+
+.btn-add-to-day { display:none; background:var(--tlt); color:var(--teal2); border:1px solid var(--teal); padding:10px; border-radius:10px; font-weight:800; font-size:14px; cursor:pointer; width:100%; text-align:center; transition:0.2s; margin-top:15px; }
+.btn-add-to-day:hover { background:var(--teal); color:#fff; }
+.book-grid .btn-add-to-day { display:block; }
+
+/* === מגירת ספר הטיולים === */
+.drawer-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:90; display:none; opacity:0; transition:opacity 0.3s; }
+.drawer-overlay.open { display:block; opacity:1; }
+
+.travel-book-drawer { position:fixed; bottom:0; left:0; right:0; height:85vh; background:var(--cream); z-index:100; transform:translateY(calc(100% - 60px)); transition:transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); border-radius:24px 24px 0 0; box-shadow:0 -10px 40px rgba(0,0,0,0.15); display:flex; flex-direction:column; }
+.travel-book-drawer.open { transform:translateY(0); }
+
+.tb-header { height:60px; display:flex; justify-content:space-between; align-items:center; padding:0 25px; background:var(--ink); color:#fff; border-radius:24px 24px 0 0; cursor:pointer; font-weight:800; font-size:16px; }
+.tb-header-left { display:flex; align-items:center; gap:10px; }
+.book-count { background:var(--gold); color:var(--ink); padding:2px 8px; border-radius:10px; font-size:13px; }
+.tb-toggle-icon { transition:transform 0.3s; }
+.travel-book-drawer.open .tb-toggle-icon { transform:rotate(180deg); }
+
+.book-list-container { flex:1; overflow-y:auto; padding:25px; background:var(--cream); }
+.tb-region-title { grid-column: 1 / -1; font-size:18px; font-weight:900; color:var(--ink); border-bottom:2px solid var(--cream3); padding-bottom:5px; margin-top:15px; margin-bottom:5px; }
+.book-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:20px; padding-bottom:50px; }
+
+.book-grid .site-media img { height: 140px; }
+.book-grid .pros-cons-inline, .book-grid .transit-connector { display:none; }
+/* ביטול חיתוך הטקסט גם בספר טיולים */
+.book-grid .site-desc { display:block; overflow:visible; font-size:13px; margin-bottom:12px; }
+
+/* ========================================================
+   2. אזור המלונות (Hotels View)
+   ======================================================== */
+#hotelsView { display:none; flex-direction:column; height:100%; width:100%; overflow-y:auto; padding:30px 5vw 80px 5vw; background:var(--cream); }
+.hotels-inner { max-width:1000px; margin:0 auto; width:100%; }
+
+.hotels-message { background:var(--tlt); border-right:4px solid var(--teal); padding:20px; border-radius:12px; margin-bottom:40px; font-size:15px; line-height:1.6; color:var(--ink2); font-weight:600; box-shadow:var(--sh); }
+.hotels-message span { color:var(--teal2); font-weight:800; font-size:18px; display:block; margin-bottom:8px; }
+
+.region-hotels-section { margin-bottom: 50px; }
+.region-hotels-title { font-size: 24px; font-weight: 900; color: var(--ink); margin-bottom: 20px; border-bottom: 2px solid var(--cream3); padding-bottom: 10px; }
+.hotels-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
+
+.hotel-card { background: #fff; border-radius: 16px; box-shadow: var(--sh); overflow: hidden; display: flex; flex-direction: column; border: 1px solid var(--cream3); transition: 0.2s; }
+.hotel-card:hover { box-shadow: var(--sh-hover); transform: translateY(-3px); border-color: var(--teal); }
+.hotel-img { width: 100%; height: 200px; object-fit: cover; }
+.hotel-info { padding: 20px; display: flex; flex-direction: column; flex: 1; }
+
+.hotel-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
+.hotel-name { font-size: 18px; font-weight: 900; color: var(--ink); margin:0; line-height:1.2; }
+.hotel-tier { font-size: 12px; background: var(--cream2); padding: 4px 8px; border-radius: 8px; font-weight: 800; color: var(--ink2); white-space: nowrap; margin-right:10px; }
+
+.hotel-meta { display: flex; flex-direction: column; gap: 6px; margin-bottom: 15px; font-size: 14px; color: var(--ink2); font-weight:500; }
+.hotel-meta span { display: flex; align-items: center; gap: 8px; }
+
+.hotel-pro { background: #e8f5e9; padding: 12px; border-radius: 10px; font-size: 13px; color: var(--ink); margin-bottom: 20px; line-height: 1.5; border-right: 3px solid #4caf50; }
+
+.btn-booking { background: #003580; color: #fff; padding: 12px; border-radius: 10px; text-align: center; font-weight: 800; font-size: 15px; text-decoration: none; display: block; margin-top: auto; transition: 0.2s; }
+.btn-booking:hover { background: #002255; }
+
+.btn-search-booking { background: transparent; color: #003580; border: 2px solid #003580; padding: 12px 20px; border-radius: 10px; font-weight: 800; font-size: 15px; cursor: pointer; transition: 0.2s; width: 100%; margin-top: 15px; text-align: center; display: block; text-decoration: none; }
+.btn-search-booking:hover { background: #003580; color: #fff; }
+
+/* ========================================================
+   רספונסיביות מובייל קומפקטית
+   ======================================================== */
+@media (max-width: 800px) {
+  .topbar { padding: 0 15px; height: 60px; }
+  .logo { font-size: 18px; }
+  .nav-btn { font-size:14px; padding:6px 8px; }
+  .btn-save { padding:6px 12px; font-size:13px; }
+
+  .day-tabs { padding: 10px 15px; gap: 8px; }
+  .plan-scroll { padding: 15px 15px 100px 15px; }
+
+  .site-media img, .site-media iframe { height: 160px; }
+  .site-info { padding: 15px; }
+  .site-head h3 { font-size: 18px; }
+  
+  .pc-box { padding: 10px; }
+  .pc-box b { font-size: 12px; }
+  .pc-box li { font-size: 11px; }
+
+  .btn-move { padding: 8px 12px; font-size: 12px; flex:1; justify-content:center; }
+
+  .book-grid { grid-template-columns: 1fr; gap: 15px; }
+  .book-grid .site-media img { height: 140px; }
+  
+  #hotelsView { padding:20px 15px 60px 15px; }
+  .hotels-grid { grid-template-columns: 1fr; }
+  .region-hotels-title { font-size:20px; }
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo">World<b>Trip</b></div>
+  <div class="main-nav">
+     <button id="navPlanner" class="nav-btn active" onclick="switchView('planner')">מסלול יומי</button>
+     <button id="navHotels" class="nav-btn" onclick="switchView('hotels')">מלונות 🏨</button>
+  </div>
+  <button class="btn-save" onclick="saveAndDownload()">💾 שמור</button>
+</div>
+
+<div class="view-container">
+
+  <div id="plannerView">
+    <div class="day-tabs" id="dayTabs"></div>
+    <div class="plan-scroll" id="daysContainer"></div>
+  </div>
+
+  <div id="hotelsView">
+    <div class="hotels-inner">
+        <div class="hotels-message">
+            <span>למה להזמין דרכנו? 🤝</span>
+            התכנון כולו מוענק לכם לגמרי בחינם! בתמורה, נודה לכם מאוד אם ברגע שתרצו להזמין את מקום הלינה - תיכנסו דרך הקישור שכאן לדף שלו ב-Booking. המחיר עבורכם נשאר זהה לחלוטין! אך פעולה זו מאפשרת לנו לקבל עמלה קטנה להמשך פיתוח המיזם.
+        </div>
+        <div id="hotelsContainer"></div>
+    </div>
+  </div>
+
+</div>
+
+<div class="drawer-overlay" id="drawerOverlay" onclick="toggleDrawer()"></div>
+<div class="travel-book-drawer" id="travelDrawer">
+  <div class="tb-header" onclick="toggleDrawer()">
+    <div class="tb-header-left">
+      <span>📚 ספר טיולים - אטרקציות חלופיות</span>
+      <span id="bookCount" class="book-count">0</span>
+    </div>
+    <div class="tb-toggle-icon">⬆️</div>
+  </div>
+  <div class="book-list-container">
+    <div style="margin-bottom:20px; color:var(--ink2); font-size:14px; text-align:center;">לחצו על "הוסף ליום הפעיל" כדי להכניס אטרקציה ללו"ז.</div>
+    <div class="book-grid" id="travelBook"></div>
+  </div>
+</div>
+
+<script>
+// =========================================================
+// DATA JSON (Itinerary + Hotels)
+// =========================================================
+const userTripData = {
+  "hotels": [
+    {
+      "region": "טוסקנה (טיול כוכב מאזור סיינה/ואל ד'אלזה)",
+      "items": [
+        { "name": "Relais della Rovere", "tier": "המדויקת 🎯", "stars": "⭐⭐⭐⭐", "location": "קול דה ואל ד'אלזה (מרכז טוסקנה)", "price": "150-180 אירו", "img": "https://cf.bstatic.com/xdata/images/hotel/max1024x768/499744064.jpg?k=665ff74f28a03fe595b267ae0c7cda74f851bef040ba6acdf95fa36270f24fd7&o=", "pro": "מנזר עתיק מהמאה ה-11 ששופץ לחלוטין. משלב בצורה מושלמת פסיליטיז של מלון מלא עם מיקום אסטרטגי במרחק נגיעה מהכביש המהיר.", "link": "https://www.booking.com/hotel/it/dellarovere.he.html?aid=329424&label=dellarovere-eudlvH2OWRQfoU8YFf%2Ak6AS184867457022%3Apl%3Ata%3Ap1%3Ap2%3Aac%3Aap%3Aneg%3Afi%3Atiaud-2397602597457%3Akwd-622342696%3Alp9219588%3Ali%3Adec%3Adm%3Appccp%3DUmFuZG9tSVYkc2RlIyh9YXL5GV3cgz109Q1KykfDBuU&sid=fec58fef6b59c533e35138eec302dd83&age=0&all_sr_blocks=8018004_405403550_2_33_0%2C8018004_405403550_2_33_0&checkin=2026-04-01&checkout=2026-04-04&dest_id=-115865&dest_type=city&dist=0&group_adults=4&group_children=0&hapos=1&highlighted_blocks=8018004_405403550_2_33_0%2C8018004_405403550_2_33_0&hpos=1&matching_block_id=8018004_405403550_2_33_0&no_rooms=1&req_adults=4&req_children=0&room1=A%2CA%2CA%2CA&sb_price_type=total&sr_order=popularity&sr_pri_blocks=8018004_405403550_2_33_0__53355%2C8018004_405403550_2_33_0__53355&srepoch=1775051317&srpvid=af306117629a0194&type=total&ucfs=1&/" },
+        { "name": "Villa Mezzetti", "tier": "החסכונית 💰", "stars": "דירות נופש / חווה", "location": "סמוך לעיירה סן ג'ימיניאנו", "price": "110-130 אירו", "img": "https://cf.bstatic.com/xdata/images/hotel/max1024x768/477286560.jpg?k=1ce609188e0fbb52036034d24d998a7495b06afece5ea5308de51566f9bddfd8&o=", "pro": "דירות אגריטוריסמו עם מטבחון שחוסכות המון כסף על מסעדות. נוף משגע לכרמים, חוויה טוסקנית אותנטית וישירה.", "link": "https://www.booking.com/hotel/it/villa-mezzetti.he.html?aid=304142&label=gen173nr-10CAEoggI46AdIM1gEaGqIAQGYATO4ARfIAQzYAQPoAQH4AQGIAgGoAgG4AuPCtM4GwAIB0gIkNTFlOGYyMDUtMjI5Ny00YWQ3LTk0YzAtYzMxYmQ4ZmQzOTY02AIB4AIB&sid=fec58fef6b59c533e35138eec302dd83&all_sr_blocks=886566902_358255294_4_0_0&checkin=2026-04-01&checkout=2026-04-04&dest_id=1150342&dest_type=hotel&dist=0&group_adults=4&group_children=0&hapos=1&highlighted_blocks=886566902_358255294_4_0_0&hpos=1&matching_block_id=886566902_358255294_4_0_0&no_rooms=1&req_adults=4&req_children=0&room1=A%2CA%2CA%2CA&sb_price_type=total&sr_order=popularity&sr_pri_blocks=886566902_358255294_4_0_0__35700&srepoch=1775051180&srpvid=d8bd60b64a6201d8&type=total&ucfs=1&/" },
+        { "name": "Castello di Leonina Relais", "tier": "הפינוק ✨", "stars": "⭐⭐⭐⭐", "location": "אזור סיינה (Crete Senesi)", "price": "230-280 אירו", "img": "https://cf.bstatic.com/xdata/images/hotel/max1024x768/217619909.jpg?k=7e71cf8c5516de0563b5de1986348698de01d50ec07b35134241880d2d43dee2&o=", "pro": "לישון בטירה אמיתית מהמאה ה-13 בלב הנוף הדרמטי ביותר בטוסקנה. כולל ספא, מסעדת שף ואווירת אצולה איטלקית.", "link": "https://www.booking.com/hotel/it/castello.he.html?aid=304142&label=gen173nr-10CAEoggI46AdIM1gEaGqIAQGYATO4ARfIAQzYAQPoAQH4AQGIAgGoAgG4AuPCtM4GwAIB0gIkNTFlOGYyMDUtMjI5Ny00YWQ3LTk0YzAtYzMxYmQ4ZmQzOTY02AIB4AIB&sid=fec58fef6b59c533e35138eec302dd83&all_sr_blocks=8055202_88434664_2_1_0%2C8055202_88434664_2_1_0&checkin=2026-04-01&checkout=2026-04-04&dist=0&group_adults=4&group_children=0&hapos=1&highlighted_blocks=8055202_88434664_2_1_0%2C8055202_88434664_2_1_0&hpos=1&matching_block_id=8055202_88434664_2_1_0&no_rooms=1&req_adults=4&req_children=0&room1=A%2CA%2CA%2CA&sb_price_type=total&sr_order=popularity&sr_pri_blocks=8055202_88434664_2_1_0__40873%2C8055202_88434664_2_1_0__40873&srepoch=1775051256&srpvid=290660fad792020e&type=total&ucfs=1&activeTab=photosGallery/" }
+      ]
+    },
+    {
+      "region": "אגם גארדה (טיול כוכב מברדולינו / לאציזה)",
+      "items": [
+        { "name": "Parc Hotel Germano Suites", "tier": "המדויקת 🎯", "stars": "⭐⭐⭐⭐", "location": "ברדולינו (הגדה הדרום-מזרחית)", "price": "170-200 אירו", "img": "https://cf.bstatic.com/xdata/images/hotel/max1024x768/189495251.jpg?k=1a6befa6359f7db557e73af98b15b16868f7ceef8517ce8d5725152db8403738&o=", "pro": "השילוב המנצח: ריזורט על גבעה מול האגם המציע דירות וסוויטות מודרניות, שתי בריכות, ומרחק הליכה למרכז התוסס.", "link": "booking.com/hotel/it/germano-suites.he.html?label=slbn_-ADQnimLMLpAJigWa_3tLrwS161721243813%3Apl%3Ata%3Ap1%3Ap2%3Aac%3Aap%3Aneg%3Afi%3Atiaud-2397602597457%3Akwd-11183671089%3Alp9219588%3Ali%3Adec%3Adm%3Appccp%3DUmFuZG9tSVYkc2RlIyh9YXL5GV3cgz109Q1KykfDBuU&sid=fec58fef6b59c533e35138eec302dd83&aid=329424&ucfs=1&arphpl=1&checkin=2026-04-06&checkout=2026-04-09&dest_id=13724&dest_type=hotel&group_adults=2&req_adults=2&no_rooms=1&group_children=0&req_children=0&hpos=1&hapos=1&sr_order=popularity&srpvid=3fbf61564ab50ad5&srepoch=1775051440&all_sr_blocks=1372407_424998865_0_1_0_319734&highlighted_blocks=1372407_424998865_0_1_0_319734&matching_block_id=1372407_424998865_0_1_0_319734&sr_pri_blocks=1372407_424998865_0_1_0_319734_70752&from=searchresults/" },
+        { "name": "Residence Arca", "tier": "החסכונית 💰", "stars": "כפר נופש / דירות", "location": "ברדולינו", "price": "110-140 אירו", "img": "https://cf.bstatic.com/xdata/images/hotel/max1024x768/208034722.jpg?k=0e31e1fb0e0fc891355ab23a6f069d9cdb867cdc8efea458efe6b27e973b4fc4&o=", "pro": "מתחם עם מדשאות, עצי זית ובריכה גדולה המשקיפה לאגם. דירות פרקטיות עם מטבחון וחניה נוחה בחינם (מצרך יקר בגארדה).", "link": "https://www.booking.com/hotel/it/arca-ca-mure.he.html?aid=329424&label=slbn_-ADQnimLMLpAJigWa_3tLrwS161721243813%3Apl%3Ata%3Ap1%3Ap2%3Aac%3Aap%3Aneg%3Afi%3Atiaud-2397602597457%3Akwd-11183671089%3Alp9219588%3Ali%3Adec%3Adm%3Appccp%3DUmFuZG9tSVYkc2RlIyh9YXL5GV3cgz109Q1KykfDBuU&sid=fec58fef6b59c533e35138eec302dd83&all_sr_blocks=19097044_328152347_0_0_0_255937&checkin=2026-04-08&checkout=2026-04-11&dist=0&group_adults=2&group_children=0&hapos=1&highlighted_blocks=19097044_328152347_0_0_0_255937&hpos=1&matching_block_id=19097044_328152347_0_0_0_255937&no_rooms=1&req_adults=2&req_children=0&room1=A%2CA&sb_price_type=total&sr_order=popularity&sr_pri_blocks=19097044_328152347_0_0_0_255937_33600&srepoch=1775051474&srpvid=5a6c6167c1f5027d&type=total&ucfs=1&/" },
+        { "name": "Aqualux Hotel Spa Suite & Terme", "tier": "הפינוק ✨", "stars": "⭐⭐⭐⭐ סופריור", "location": "ברדולינו", "price": "260-320 אירו", "img": "https://cf.bstatic.com/xdata/images/hotel/max1024x768/72648434.jpg?k=897ca0d9fb3ce0dfd6532bac81fbaca9db106c2a2a45fa0957e0560b64a65d91&o=", "pro": "מלון סופר-מודרני המתמקד בספא ו-Wellness, כולל 8 בריכות שונות ומים טרמיים. מושלם להורדת הילוך ופינוק אמיתי בסוף הטיול.", "link": "https://www.booking.com/hotel/it/aqualux-spa-suite.he.html?aid=329424&label=slbn_-ADQnimLMLpAJigWa_3tLrwS161721243813%3Apl%3Ata%3Ap1%3Ap2%3Aac%3Aap%3Aneg%3Afi%3Atiaud-2397602597457%3Akwd-11183671089%3Alp9219588%3Ali%3Adec%3Adm%3Appccp%3DUmFuZG9tSVYkc2RlIyh9YXL5GV3cgz109Q1KykfDBuU&sid=fec58fef6b59c533e35138eec302dd83&all_sr_blocks=0_0_2_1_0&checkin=2026-04-06&checkout=2026-04-09&dest_id=363238&dest_type=hotel&dist=0&group_adults=2&group_children=0&hapos=1&highlighted_blocks=0_0_2_1_0&hpos=1&matching_block_id=0_0_2_1_0&no_rooms=1&req_adults=2&req_children=0&room1=A%2CA&sb_price_type=total&sr_order=popularity&sr_pri_blocks=0_0_2_1_0__78775&srepoch=1775051512&srpvid=44c261791dcc0259&type=total&ucfs=1&activeTab=photosGallery/" }
+      ]
+    }
+  ],
+  "travel_book": [
+    // רומא
+    { "id": "tb_1", "region": "רומא", "name": "שוק קמפו דה פיורי", "duration_range": "1.5 שעות", "desc": "שוק פתוח וצבעוני בלב רומא, מעולה לתבלינים ופסטות. בערב הופך למרכז חיי לילה.", "image_url": "https://www.rome.co.il/wp-content/uploads/2021/11/market-g41ab31f4a_640-1.jpg" },
+    { "id": "tb_2", "region": "רומא", "name": "קטקומבות ויה אפיה", "duration_range": "2-3 שעות", "desc": "מנהרות קבורה תת-קרקעיות מצמררות ומרתקות מתחת לדרך הרומית העתיקה.", "image_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcREGnfcyZdCtLdQ9ZemsckAx7Vr0Vp3ja3vAQ&s" },
+    
+    // טוסקנה
+    { "id": "tb_4", "region": "טוסקנה", "name": "העיר לוקה (Lucca)", "duration_range": "3-4 שעות", "desc": "עיר מישורית ויפהפייה המוקפת חומת אבן רחבה שעליה ניתן לרכוב באופניים.", "image_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRpP9stu44x_GL-zSY9yrKLPwkqORldY_nicg&s" },
+    { "id": "tb_5", "name": "המגדל הנטוי של פיזה", "region": "טוסקנה", "duration_range": "2 שעות", "desc": "תמונת החובה הקלאסית באיטליה. מתחם 'כיכר הניסים' והמגדל המפורסם.", "image_url": "https://images1.ynet.co.il/PicServer4/2016/08/19/7210912/720994201000100980653no.jpg" },
+    { "id": "tb_6", "region": "טוסקנה", "name": "טירת בראוליו (Brolio)", "duration_range": "2.5 שעות", "desc": "אחד היקבים היפים והעתיקים בחבל קיאנטי קלאסיקו. טעימות יין מעולות.", "image_url": "https://dreamyouritaly.com/wp-content/uploads/2021/06/Toscana-Castello-di-Brolio-shutterstock_1981303550-768x513.jpg" },
+
+    // גארדה
+    { "id": "tb_7", "region": "גארדה", "name": "פארק גארדלנד", "duration_range": "8-9 שעות", "desc": "פארק השעשועים הגדול באיטליה. מתקנים לכל המשפחה ורכבות הרים אקסטרימיות.", "image_url": "https://www.travelitaly.co.il/wp-content/uploads/2020/11/%D7%92%D7%A8%D7%93%D7%9C%D7%A0%D7%93.jpg" },
+    { "id": "tb_8", "region": "גארדה", "name": "העיר ונציה (Venice)", "duration_range": "יום שלם", "desc": "גיחה של יום מלא מזרחה מעיירות האגם אל עיר התעלות, הגונדולות וכיכר סן מרקו.", "image_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRTq2YO73gvk5UztBNUxYx02pSbShZyuxjGKQ&s" }
+  ],
+  "days": [
+    // --- ROME (4 Days) ---
+    {
+      "id": "day_1", "title": "יום 1 - רומא העתיקה",
+      "stops": [
+        {
+          "id": "s_1", "name": "הקולוסיאום והפורום הרומאי (מדורג 1)", "duration_range": "4 שעות",
+          "desc": "הסמל האייקוני של העיר. סיור מעמיק באמפיתיאטרון העתיק ומרכז האימפריה. הגעה ב-08:30 מונעת את תורי הצהריים.",
+          "image_url": "https://ynet-pic1.yit.co.il/cdn-cgi/image/f=auto,w=740,q=75/picserver6/crop_images/2021/05/09/SJ11SkRgHdu/SJ11SkRgHdu_0_0_1000_668_0_x-large.jpg",
+          "pros": ["אתר חובה עולמי", "השתמרות פנומנלית"], "cons": ["עמוס מאוד בצהריים", "חשוף לשמש"],
+          "transit": "🚶 הליכה 15 דקות אל גבעת הקפיטולין"
+        },
+        {
+          "id": "s_2", "name": "גבעת הקפיטולין ופלאצו ונציה", "duration_range": "3 שעות",
+          "desc": "ביקור בכיכר שעיצב מיכלאנג'לו עם תצפית מושלמת לפורום, והליכה לכיכר ונציה לראות את אנדרטת ויטוריו עמנואלה העצומה.",
+          "image_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRJaW_VLmz80HjHuGCTTcEh4cU2eUtg1c9O0Q&s",
+          "pros": ["תצפיות צילום מעולות", "ארכיטקטורה אדירה"], "cons": ["מדרגות אל הגבעה"],
+          "transit": "🚶 הליכה לארוחת צהריים בגטו היהודי הסמוך"
+        },
+        {
+          "id": "s_3", "name": "הגטו היהודי ושכונת טרסטוורה (מדורג 5)", "duration_range": "4 שעות (אחה\"צ-ערב)",
+          "desc": "אחרי טעימת ארטישוק יהודי-רומאי, חוצים את נהר הטיבר אל שכונת טרסטוורה הבוהמיינית. סמטאות ציוריות, דוכני אמנים וארוחת ערב במסעדה איטלקית אותנטית.",
+          "image_url": "https://www.rome.co.il/wp-content/uploads/2021/10/trastevere-gf3218e0d4_640-1.jpg",
+          "pros": ["האזור הציורי ביותר ברומא", "חיי לילה נהדרים ואוכל מעולה"], "cons": ["מסעדות דורשות המתנה ארוכה לשולחן"],
+          "transit": "🚗 חזרה למלון (תחב\"צ / מונית)"
+        }
+      ]
+    },
+    {
+      "id": "day_2", "title": "יום 2 - קדושה ואמנות",
+      "stops": [
+        {
+          "id": "s_4", "name": "הוותיקן והקפלה הסיסטינית (מדורג 2)", "duration_range": "6 שעות",
+          "desc": "המדינה הקטנה בעולם. התחילו ב-08:00. סיור ארוך במוזיאוני הוותיקן העצומים, יצירת המופת של מיכלאנג'לו וסיום בבזיליקת פטרוס הקדוש המפוארת.",
+          "image_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQG2SbDBFbPaeZi4dk6oTKJMLpi_D1760NkTQ&s",
+          "pros": ["אמנות ברמה הגבוהה בעולם"], "cons": ["קוד לבוש מחמיר (כתפיים וברכיים)", "צפיפות קשה בקפלה", "דורש הליכה רבה"],
+          "transit": "🚶 הליכה לארוחת צהריים ברובע פראטי השקט"
+        },
+        {
+          "id": "s_5", "name": "טירת סנטאנג'לו", "duration_range": "2.5 שעות",
+          "desc": "לאחר מנוחה, סיור במבצר האפיפיור המרשים הממוקם על גדות נהר הטיבר. העלייה לגג מספקת את התצפית היפה ביותר על כיפת הוותיקן.",
+          "image_url": "https://www.travelitaly.co.il/wp-content/uploads/2020/09/%D7%A1%D7%99%D7%99%D7%A0%D7%98%D7%90%D7%A0%D7%92%D7%9C%D7%95-scaled.jpg",
+          "pros": ["תצפית יפהפייה", "היסטוריה מעניינת"], "cons": ["מדרגות רבות במבנה"],
+          "transit": "🚶 חציית גשר סנטאנג'לו למרכז העיר"
+        },
+        {
+          "id": "s_6", "name": "פיאצה נאבונה והמדרגות הספרדיות (מדורג 4)", "duration_range": "3.5 שעות",
+          "desc": "החל מ-16:30, שיטוט של ערב בין הכיכרות. מזרקות ברניני בנאבונה, אומני רחוב, וטיפוס במדרגות הספרדיות בלב אזור שופינג היוקרה של רומא.",
+          "image_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRrlWYqb1Z6qF5HTrlwErIvkmhZJoePddUk4w&s",
+          "pros": ["אווירה תוססת וחיה", "אדריכלות בארוק מרהיבה"], "cons": ["היזהרו מכייסים בכיכרות", "אזור יקר למסעדות"],
+          "transit": "סיום היום."
+        }
+      ]
+    },
+    {
+      "id": "day_3", "title": "יום 3 - מזרקות וגנים",
+      "stops": [
+        {
+          "id": "s_7", "name": "גלריה וגני וילה בורגזה", "duration_range": "4 שעות",
+          "desc": "פתיחת בוקר בריאה הירוקה של רומא. סיור בגלריה המדהימה (חובה להזמין מראש) והשכרת אופניים סביב אגם הפארק.",
+          "image_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS7zAlS0nlgLEkbPEfGTYQSWMBt9V7cjLoznw&s",
+          "pros": ["שקט ושלווה בתוך רומא", "אוסף פיסול (ברניני) מהפנט"], "cons": ["הגלריה מגבילה ל-2 שעות ביקור בדיוק"],
+          "transit": "🚶 הליכה לכיכר פופולו וארוחת צהריים (1.5 שעות)"
+        },
+        {
+          "id": "s_8", "name": "מזרקת טרווי והפנתיאון (מדורג 3)", "duration_range": "3 שעות",
+          "desc": "החל מ-14:00. זריקת מטבע למזרקת טרווי, הליכה בין סמטאות וגלידריות, וכניסה לפנתיאון כדי לראות את כיפת הבטון העתיקה בעולם.",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7e/Trevi_Fountain%2C_Rome%2C_Italy_2_-_May_2007.jpg/1280px-Trevi_Fountain%2C_Rome%2C_Italy_2_-_May_2007.jpg",
+          "pros": ["המונומנטים המוכרים ביותר באיטליה"], "cons": ["צפיפות שיא בשעות אלו"],
+          "transit": "🚶 המשך הליכה חופשית לאורך ויה דל קורסו"
+        },
+        {
+          "id": "s_9", "name": "זמן חופשי לשופינג ושיטוט", "duration_range": "3 שעות",
+          "desc": "זמן חופשי לקניית מזכרות, ביגוד איטלקי ברחוב ויה דל קורסו הארוך, וארוחת ערב מסכמת ברומא באחת הסמטאות הצדדיות.",
+          "image_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSuc1rVFT3c_GrZkO410Bg7fyMHqb7RYK34gw&s",
+          "pros": ["סיום רגוע של פרק רומא"], "cons": [],
+          "transit": "🚗 התארגנות לקחת רכב מחר בבוקר"
+        }
+      ]
+    },
+    // --- TUSCANY (5 Days) ---
+    {
+      "id": "day_4", "title": "יום 4 - מעבר לטוסקנה",
+      "stops": [
+        {
+          "id": "s_10", "name": "מעיינות סאטורניה (מדורג 10)", "duration_range": "3.5 שעות",
+          "desc": "נסיעה מרומא צפונה. עצירה מושלמת להתרעננות בבוקר - מעיינות טרמיים טבעיים (Cascate del Mulino) בטבע הפתוח בטמפרטורה של 37 מעלות.",
+          "image_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSY02_pd0GwNgMXpKH9BQNnCwd7bc-RwZtR2g&s",
+          "pros": ["ספא טבעי וחינמי", "תמונות סוריאליסטיות"], "cons": ["ריח גופרית חזק", "אין מלתחות מסודרות"],
+          "transit": "🚗 נסיעה מאוחרת וצהריים בעמק אורצ'ה"
+        },
+        {
+          "id": "s_11", "name": "תצפיות עמק אורצ'ה (מדורג 8)", "duration_range": "4 שעות",
+          "desc": "נהיגה אחה\"צ על כביש SP146. הנוף מהגלויות מתעורר לחיים: שדרות ברושים מסותתות, גבעות מתגלגלות של חיטה וחוות אבן. מלא עצירות צילום.",
+          "image_url": "https://www.travelitaly.co.il/wp-content/uploads/2020/10/%D7%A0%D7%95%D7%A3-%D7%9E%D7%A4%D7%99%D7%90%D7%A0%D7%A6%D7%94.jpg",
+          "pros": ["הנוף המושלם ביותר בטוסקנה"], "cons": ["כבישים מפותלים ונהיגה איטית"],
+          "transit": "🚗 נסיעה לעיירה מונטפולצ'יאנו הסמוכה"
+        },
+        {
+          "id": "s_12", "name": "מונטפולצ'יאנו", "duration_range": "3.5 שעות",
+          "desc": "ביקור לקראת ערב בעיירת ימי הביניים המשקיפה על העמק. טעימות של גבינת פקורינו ויין אדום מקומי באחד המרתפים התת-קרקעיים בעיירה.",
+          "image_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRhbCdrUVnXNelJzpJuiKDoBK-dWSx6BJJgAg&s",
+          "pros": ["אווירה כפרית יוקרתית"], "cons": ["טיפוס רגלי בעיירה התלולה"],
+          "transit": "🚗 נסיעה למלון בטוסקנה"
+        }
+      ]
+    },
+    {
+      "id": "day_5", "title": "יום 5 - סיינה ומגדלים",
+      "stops": [
+        {
+          "id": "s_13", "name": "סיינה - כיכר קאמפו (מדורג 7)", "duration_range": "4 שעות",
+          "desc": "היריבה ההיסטורית של פירנצה. כיכר הקאמפו הענקית בצורת צדף, והדואומו המרהיב משיש שחור-לבן.",
+          "image_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTdd_hrpZIg7MhuQWQF4EcLtPcmVcFjVKWHhg&s",
+          "pros": ["אדריכלות עוצמתית", "שמורה מימי הביניים"], "cons": ["העיר כולה עליות ומורדות"],
+          "transit": "🚗 נסיעה לחוות אירוח קרובה לארוחת צהריים (2 שעות)"
+        },
+        {
+          "id": "s_14", "name": "סן ג'ימיניאנו (מדורג 6)", "duration_range": "3.5 שעות",
+          "desc": "הגעה לקראת ערב לעיירת האבן עם 14 המגדלים העתיקים ('מנהטן של פעם'). חובה לטעום את הגלידה בכיכר העיר המרכזית.",
+          "image_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQqzfquKfzOxAoZ0CKt9BsQxm9HkarhnyXY2w&s",
+          "pros": ["קו רקיע ייחודי", "הגלידה הכי טובה באיטליה"], "cons": ["תיירותית מאוד"],
+          "transit": "🚗 נסיעה קצרה לעיירה הבאה"
+        },
+        {
+          "id": "s_15", "name": "העיירה מונטריג'וני", "duration_range": "2 שעות",
+          "desc": "עיירה זעירה שמוקפת כולה בחומה מעגלית מושלמת שנותרה מימי הביניים. מקום שקט ופסטורלי לארוחת ערב.",
+          "image_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRD1xveX3HwQUxmphev-XrT-AbaU2wV0MGgyQ&s",
+          "pros": ["פסטורלי ומיוחד", "חומות מרשימות"], "cons": ["קטנה מאוד - ממצה את עצמה מהר"],
+          "transit": "🚗 נסיעה חזרה למלון"
+        }
+      ]
+    },
+    {
+      "id": "day_6", "title": "יום 6 - פירנצה הרנסנסית",
+      "stops": [
+        {
+          "id": "s_16", "name": "מוזיאון פתוח - פירנצה", "duration_range": "7.5 שעות",
+          "desc": "יום מלא בבירת טוסקנה (מ-09:00 עד 16:30). ביקור בדואומו של ברונלסקי, כיכר הסיניוריה העמוסה בפסלים, והליכה על גשר פונטה וקיו מלא חנויות הזהב.",
+          "image_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTkGUiJmtGMvvNHOc0BYEwAdXokzFKFVbBItg&s",
+          "pros": ["רנסנס במיטבו", "שופינג ברמה גבוהה"], "cons": ["חובה להחנות רחוק וללכת (סכנת קנסות ZTL)"],
+          "transit": "🚗 / 🚶 הליכה בעיר וארוחת צהריים"
+        },
+        {
+          "id": "s_17", "name": "תצפית מפיאצלה מיכלאנג'לו", "duration_range": "2.5 שעות",
+          "desc": "לקראת שקיעה, עלייה (רצוי ברכב או באוטובוס) אל הכיכר הצופה על פירנצה כולה. נוף עוצר נשימה של הדואומו, הנהר וההרים שברקע.",
+          "image_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSWJKdrR6vr6oo5G-_-zGsebzpkx-waEBTD-g&s",
+          "pros": ["תצפית פנורמית רומנטית", "תמונות קלאסיות"], "cons": ["הטיפוס הרגלי תלול למדי"],
+          "transit": "🚗 נסיעה חזרה למלון (או ארוחת ערב בפירנצה)"
+        }
+      ]
+    },
+    {
+      "id": "day_7", "title": "יום 7 - דרך היין קיאנטי",
+      "stops": [
+        {
+          "id": "s_18", "name": "חבל קיאנטי קלאסיקו (מדורג 9)", "duration_range": "4.5 שעות",
+          "desc": "נסיעה רגועה על כביש היין SR222 בין כרמים. ביקור באחוזת טירה היסטורית, סיור מודרך במרתפי חביות ענק וטעימות יין מול נוף גבעות ירוקות.",
+          "image_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ9S_Tx0fb4GBGZFELH0kLsVb0Fr03AvuYkJQ&s",
+          "pros": ["חוויה אלגנטית", "נופים משכרים"], "cons": ["יש לתאם סיור מראש", "הנהג צריך להיזהר עם הטעימות"],
+          "transit": "🚗 נסיעה לעיירה הסמוכה"
+        },
+        {
+          "id": "s_19", "name": "צהריים בגרבה אין קיאנטי (Greve)", "duration_range": "3.5 שעות",
+          "desc": "בירת אזור היין. כיכר מרכזית משולשת עם חנויות קצבים מפורסמות. ארוחת צהריים של בשר טוסקני אותנטי (ביסטקה פיורנטינה) ויין.",
+          "image_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSrA_GsDTRJklbqSU865hTFIJ6zkafibDTrDw&s",
+          "pros": ["קולינריה טוסקנית מקומית ומצוינת"], "cons": [],
+          "transit": "🚗 נסיעה ארוכה של 4 שעות צפונה לגארדה"
+        },
+        {
+          "id": "s_20", "name": "הגעה לדרום אגם גארדה", "duration_range": "2-3 שעות",
+          "desc": "הנוף מתחלף להרים אלפיניים דרמטיים. הגעה למלון בדרום האגם וסיור ערב רגוע בעיירה דזנצאנו.",
+          "image_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRPG-dzYMO11RtTpQ21zvwdHMXMFgAW_1bclQ&s",
+          "pros": ["אווירת אגמים מרעננת", "טיילת יפה"], "cons": ["עייפות מהנסיעה הארוכה מטוסקנה"],
+          "transit": "🚗 התמקמות במלון החדש"
+        }
+      ]
+    },
+    // --- GARDA (4 Days) ---
+    {
+      "id": "day_8", "title": "יום 8 - פנינת גארדה",
+      "stops": [
+        {
+          "id": "s_21", "name": "חצי האי סירמיונה (מדורג 11)", "duration_range": "5 שעות",
+          "desc": "הפנינה של האגם. כניסה לעיירה דרך טירת סקאליג'רו המוקפת חפיר מים. הליכה בין סמטאות ציוריות, המון גלידריות, ועד עתיקות מערות קטולוס בקצה האי.",
+          "image_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRDIyFzE_uaGdKjo9_V9HYhbfPn07lWfaeyqQ&s",
+          "pros": ["מיקום גיאוגרפי מרהיב", "טירה שמורה להפליא"], "cons": ["פקקים קשים בכניסה - להגיע ב-9:00 בדיוק!"],
+          "transit": "🚗 הליכה לרכב ונסיעה לארוחת צהריים (1.5 שעות)"
+        },
+        {
+          "id": "s_22", "name": "עיירת היין בארדולינו (Bardolino)", "duration_range": "4 שעות",
+          "desc": "אחה\"צ נוסעים לחוף המזרחי. העיירה השקטה שמפורסמת ביין האדום הקליל שלה. טיילת מקסימה וארוכה על המים, מעולה לארוחת ערב מול השקיעה.",
+          "image_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTYlUquVzUCkiyhLQOfl99bnYkkQ59TSuJppA&s",
+          "pros": ["טיילת ארוכה ונעימה", "יין מקומי מעולה"], "cons": [],
+          "transit": "🚗 נסיעה חזרה למלון"
+        }
+      ]
+    },
+    {
+      "id": "day_9", "title": "יום 9 - פסגות האלפים",
+      "stops": [
+        {
+          "id": "s_23", "name": "רכבל מונטה באלדו (מדורג 12)", "duration_range": "5 שעות",
+          "desc": "עולים מהעיירה מלצ'זינה ברכבל בעל קרונות המסתובבים 360 מעלות. תוך 10 דקות תגיעו אל מעל קו העננים לפסגה אלפינית לתצפית פנורמית שומטת לסתות על כל האגם.",
+          "image_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQmwDa0oBD0uyP8ZUVFoEfL7iY2mntvbFtDlw&s",
+          "pros": ["התצפית היפה ביותר באיטליה", "אוויר אלפיני נקי וקריר"], "cons": ["תורים ארוכים מאוד - חובה להגיע בפתיחה", "חובה להביא ביגוד חם ללמעלה"],
+          "transit": "🚠 ירידה ברכבל לארוחת צהריים"
+        },
+        {
+          "id": "s_24", "name": "העיירה מלצ'זינה (Malcesine)", "duration_range": "3 שעות",
+          "desc": "סיור בעיירה הציורית שיושבת ממש על המים (בתחתית ההר). מבוך סמטאות אבן, טירה עתיקה שיושבת על צוק קטן ומרינה מקסימה.",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/61/Malcesine_vista_panoramica.jpg/250px-Malcesine_vista_panoramica.jpg",
+          "pros": ["אווירה רומנטית ופסטורלית"], "cons": ["רחובות צרים שמקשים על עגלות"],
+          "transit": "🚗 נסיעה ארוכה ויפה לאורך האגם למלון"
+        }
+      ]
+    },
+    {
+      "id": "day_10", "title": "יום 10 - צוקים ומפלים (החוף המערבי)",
+      "stops": [
+        {
+          "id": "s_25", "name": "לימונה סול גארדה (מדורג 13)", "duration_range": "4 שעות",
+          "desc": "נסיעה לחוף המערבי הדרמטי. עיירה שנבנתה על טרסות צוקים. בקרו ב'בתי הלימונים' ההיסטוריים, ורכבו על שביל האופניים התלוי באוויר מעל האגם.",
+          "image_url": "https://www.travelitaly.co.il/wp-content/uploads/2021/07/%D7%9C%D7%99%D7%9E%D7%95%D7%A0%D7%94-%D7%A1%D7%95%D7%9C-%D7%92%D7%90%D7%A8%D7%93%D7%94.jpg",
+          "pros": ["נוף צוקים אדיר", "שביל מרחף הנדסי מרשים", "ריח הדרים מרענן"], "cons": ["הכביש המערבי מלא מנהרות ויכול להיות עמוס"],
+          "transit": "🚗 נסיעה צפונה (20 דק') וארוחת צהריים בריבה"
+        },
+        {
+          "id": "s_26", "name": "ריבה דל גארדה (מדורג 14)", "duration_range": "3.5 שעות",
+          "desc": "העיירה הצפונית ביותר, משלבת מראה של אגם עם הרים אימתניים שסוגרים עליה כמו פיורד. טיילת רחבה, ספורט ימי, ומרכז עתיק ומטופח.",
+          "image_url": "https://i.ytimg.com/vi/Qafwz82n3Vo/maxresdefault.jpg",
+          "pros": ["אווירה יוקרתית וספורטיבית"], "cons": ["הרוח אחה\"צ עשויה להיות קרה"],
+          "transit": "🚗 נסיעה של 10 דקות להרים הקרובים"
+        },
+        {
+          "id": "s_27", "name": "מפלי ורונה (מדורג 15)", "duration_range": "2.5 שעות",
+          "desc": "מסלול רטוב בתוך נקיק ומערות חצובות בסלע בעקבות מפל מים פנימי אדיר הנופל מגובה רב. האתר מוקף גנים בוטניים פסטורליים.",
+          "image_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT-nuMY6EqNzKxtdG_1cYvGiVIUWnxPw72RLA&s",
+          "pros": ["כוח טבע עוצמתי", "מסלול קצר ונוח"], "cons": ["נרטבים לחלוטין (רצוי להביא מעיל גשם פלסטיק)"],
+          "transit": "🚗 סיום המסלול"
+        }
+      ]
+    },
+    {
+      "id": "day_11", "title": "יום 11 - טבע שקט מחוץ למסלול",
+      "stops": [
+        {
+          "id": "s_28", "name": "אגם טנו (Lago di Tenno)", "duration_range": "4 שעות",
+          "desc": "נוסעים קצת צפונה מגארדה ומגלים אגם אלפיני זעיר בצבע טורקיז-ברקת מטורף. מסלול הליכה נוח סביב האגם, מושלם לפיקניק צהריים שקט.",
+          "image_url": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSZ0v9-DFQNGWJKP44obvFG6cdffbJCDTfo2Q&s",
+          "pros": ["מים צלולים בצבע נדיר", "פחות עמוס מהאגם הגדול"], "cons": ["ירידה ועלייה ארוכה במדרגות מהחניה"],
+          "transit": "🚶 הליכה ברגל לכפר הסמוך (כ-20 דקות)"
+        },
+        {
+          "id": "s_29", "name": "הכפר קאנאלה די טנו (Canale di Tenno)", "duration_range": "2.5 שעות",
+          "desc": "כפר ימי ביניים זעיר שהשתמר בשלמותו קרוב לאגם טנו. קשתות אבן, קוביות חציר וחנויות קטנות של אומנים.",
+          "image_url": "https://dynamic-media-cdn.tripadvisor.com/media/photo-o/11/89/2e/a2/tenno.jpg?w=900&h=500&s=1",
+          "pros": ["מסע אמיתי אחורה בזמן", "קריר ומוצל"], "cons": [],
+          "transit": "🚗 נסיעה חזרה לאזור גארדה (ארוחת ערב מסכמת)"
+        }
+      ]
+    }
+  ]
+};
+
+// =========================================================
+// RENDER LOGIC
+// =========================================================
+document.addEventListener("DOMContentLoaded", () => {
+  renderDaysTabs();
+  renderDaysContent();
+  renderTravelBook();
+  renderHotels();
+  if(userTripData.days.length > 0) selectDayTab(userTripData.days[0].id);
+  initTabDragging();
+});
+
+// פונקציית ניווט ראשי
+function switchView(viewName) {
+  document.getElementById('navPlanner').classList.toggle('active', viewName === 'planner');
+  document.getElementById('navHotels').classList.toggle('active', viewName === 'hotels');
+  
+  document.getElementById('plannerView').style.display = viewName === 'planner' ? 'flex' : 'none';
+  document.getElementById('hotelsView').style.display = viewName === 'hotels' ? 'flex' : 'none';
+  
+  // סגירת מגירת האטרקציות אם עברנו למלונות
+  const drawer = document.getElementById('travelDrawer');
+  if(viewName === 'hotels' && drawer.classList.contains('open')) {
+      toggleDrawer();
+  }
+}
+
+function createSiteHTML(site, isBookZone = false, dayId = null, index = 0, totalStops = 0) {
+  const prosHtml = (site.pros && site.pros.length > 0) ? `<ul>${site.pros.map(p=>`<li>${p}</li>`).join('')}</ul>` : '';
+  const consHtml = (site.cons && site.cons.length > 0) ? `<ul>${site.cons.map(c=>`<li>${c}</li>`).join('')}</ul>` : '';
+  const vidsHtml = (site.vids && site.vids.length > 0) ? site.vids.map(vid => `<iframe src="https://www.youtube.com/embed/${vid}" allowfullscreen></iframe>`).join('') : '';
+  const imgHtml = site.image_url ? `<img src="${site.image_url}">` : '';
+  
+  if(isBookZone) {
+      return `
+        <div class="site-card">
+          <div class="site-media">${imgHtml}</div>
+          <div class="site-info">
+              <div class="site-head"><h3>${site.name}</h3></div>
+              <div class="site-desc">${site.desc}</div>
+              <button class="btn-add-to-day" onclick="addSiteToCurrentDay('${site.id}')">➕ הוסף ליום הפעיל</button>
+          </div>
+        </div>
+      `;
+  }
+
+  let btnUp = index > 0 ? `<button class="btn-order" onclick="moveSiteUp('${dayId}', '${site.id}')">⬆️</button>` : '';
+  let btnDown = index < (totalStops - 1) ? `<button class="btn-order" onclick="moveSiteDown('${dayId}', '${site.id}')">⬇️</button>` : '';
+
+  return `
+    <div class="site-card">
+      <div class="site-media">
+        <div class="floating-badges-container">
+          <button class="btn-remove floating" onclick="removeSiteFromDay('${dayId}', '${site.id}')" title="הסר לספר הטיולים">✖</button>
+        </div>
+        ${vidsHtml}${imgHtml}
+      </div>
+      
+      <div class="site-info">
+          <div class="site-head">
+            <div class="site-title-row">
+                <h3>${site.name}</h3>
+                <span class="site-duration">⏱ ${site.duration_range}</span>
+            </div>
+          </div>
+          
+          <div class="site-desc">${site.desc}</div>
+          
+          ${(site.pros?.length || site.cons?.length) ? `
+          <div class="pros-cons-inline">
+            ${site.pros?.length ? `<div class="pc-box pros-bg"><b>👍 יתרונות</b>${prosHtml}</div>` : ''}
+            ${site.cons?.length ? `<div class="pc-box cons-bg"><b>⚠️ חסרונות</b>${consHtml}</div>` : ''}
+          </div>` : ''}
+          
+          <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:auto;">
+             <div class="order-controls">${btnUp}${btnDown}</div>
+             ${site.transit ? `<div class="transit-connector">${site.transit}</div>` : ''}
+          </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderTravelBook() {
+  const tb = document.getElementById('travelBook');
+  const grouped = {};
+  userTripData.travel_book.forEach(s => {
+      const r = s.region || "כללי";
+      if(!grouped[r]) grouped[r] = [];
+      grouped[r].push(s);
+  });
+
+  let html = '';
+  for(const [region, sites] of Object.entries(grouped)) {
+      html += `<div class="tb-region-title">📌 ${region}</div>`;
+      html += sites.map(s => createSiteHTML(s, true)).join('');
+  }
+  
+  tb.innerHTML = html;
+  document.getElementById('bookCount').innerText = userTripData.travel_book.length;
+}
+
+function renderDaysTabs() {
+  const tabsContainer = document.getElementById('dayTabs');
+  tabsContainer.innerHTML = userTripData.days.map((day) => `
+    <button class="day-tab" id="tab_${day.id}" onclick="selectDayTab('${day.id}')">${day.title.split(' - ')[0]}</button>
+  `).join('');
+}
+
+function renderDaysContent() {
+  const container = document.getElementById('daysContainer');
+  container.innerHTML = userTripData.days.map(day => `
+    <div class="day-container" id="${day.id}">
+      <div class="day-title-bar">
+         <div class="day-drag-handle">⠿</div>
+         <div>${day.title}</div>
+      </div>
+      <div class="site-list">
+        ${day.stops.map((s, i) => createSiteHTML(s, false, day.id, i, day.stops.length)).join('')}
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderHotels() {
+  const container = document.getElementById('hotelsContainer');
+  container.innerHTML = userTripData.hotels.map(region => `
+      <div class="region-hotels-section">
+         <div class="region-hotels-title">📍 ${region.region}</div>
+         <div class="hotels-grid">
+            ${region.items.map(hotel => `
+               <div class="hotel-card">
+                  <img src="${hotel.img}" class="hotel-img">
+                  <div class="hotel-info">
+                     <div class="hotel-head">
+                        <h3 class="hotel-name">${hotel.name}</h3>
+                        <span class="hotel-tier">${hotel.tier}</span>
+                     </div>
+                     <div class="hotel-meta">
+                        <span>⭐ דירוג: ${hotel.stars}</span>
+                        <span>🗺️ אזור: ${hotel.location}</span>
+                        <span>💰 מחיר משוער: ${hotel.price} <small>(ללילה)</small></span>
+                     </div>
+                     <div class="hotel-pro"><b>💡 למה בחרנו בו?</b><br>${hotel.pro}</div>
+                     <a href="${hotel.link}" target="_blank" class="btn-booking">בדוק זמינות ב-Booking ←</a>
+                  </div>
+               </div>
+            `).join('')}
+         </div>
+         <a href="https://www.booking.com/searchresults.he.html?ss=${encodeURIComponent(region.region.split(' ')[0])}" target="_blank" class="btn-search-booking">🔎 חפשו מקומות לינה נוספים ב${region.region.split(' ')[0]}</a>
+      </div>
+  `).join('');
+}
+
+function selectDayTab(dayId) {
+  document.querySelectorAll('.day-tab').forEach(t => t.classList.remove('active'));
+  const targetTab = document.getElementById('tab_' + dayId);
+  if(targetTab) targetTab.classList.add('active');
+  
+  document.querySelectorAll('.day-container').forEach(c => c.classList.remove('active'));
+  const targetContainer = document.getElementById(dayId);
+  if(targetContainer) targetContainer.classList.add('active');
+}
+
+function toggleDrawer() {
+  const drawer = document.getElementById('travelDrawer');
+  const overlay = document.getElementById('drawerOverlay');
+  drawer.classList.toggle('open');
+  overlay.classList.toggle('open');
+}
+
+// =========================================================
+// פקדים חכמים (בלי גרירת אטרקציות)
+// =========================================================
+function moveSiteUp(dayId, siteId) {
+  const day = userTripData.days.find(d => d.id === dayId);
+  if(!day) return;
+  const idx = day.stops.findIndex(s => s.id === siteId);
+  if(idx > 0) {
+      const temp = day.stops[idx];
+      day.stops[idx] = day.stops[idx-1];
+      day.stops[idx-1] = temp;
+      renderDaysContent();
+      selectDayTab(dayId);
+  }
+}
+
+function moveSiteDown(dayId, siteId) {
+  const day = userTripData.days.find(d => d.id === dayId);
+  if(!day) return;
+  const idx = day.stops.findIndex(s => s.id === siteId);
+  if(idx > -1 && idx < day.stops.length - 1) {
+      const temp = day.stops[idx];
+      day.stops[idx] = day.stops[idx+1];
+      day.stops[idx+1] = temp;
+      renderDaysContent();
+      selectDayTab(dayId);
+  }
+}
+
+function removeSiteFromDay(dayId, siteId) {
+  const day = userTripData.days.find(d => d.id === dayId);
+  if(!day) return;
+  const idx = day.stops.findIndex(s => s.id === siteId);
+  if(idx > -1) {
+      const removedSite = day.stops.splice(idx, 1)[0];
+      userTripData.travel_book.unshift(removedSite); 
+      renderTravelBook();
+      renderDaysContent();
+      selectDayTab(dayId);
+  }
+}
+
+function addSiteToCurrentDay(siteId) {
+  const activeTab = document.querySelector('.day-tab.active');
+  if(!activeTab) {
+      alert("אנא בחר יום שאליו תרצה להוסיף את האטרקציה.");
+      return;
+  }
+  const dayId = activeTab.id.replace('tab_', '');
+  const day = userTripData.days.find(d => d.id === dayId);
+  
+  const idx = userTripData.travel_book.findIndex(s => s.id === siteId);
+  if(idx > -1 && day) {
+      const siteToAdd = userTripData.travel_book.splice(idx, 1)[0];
+      day.stops.push(siteToAdd); 
+      renderTravelBook();
+      renderDaysContent();
+      selectDayTab(dayId);
+      
+      if(window.innerWidth <= 800) toggleDrawer();
+  }
+}
+
+function initTabDragging() {
+  new Sortable(document.getElementById('dayTabs'), {
+    animation: 150,
+    ghostClass: 'sortable-ghost',
+    delay: 200, 
+    delayOnTouchOnly: true,
+    onEnd: function (evt) {
+      const movedItem = userTripData.days.splice(evt.oldIndex, 1)[0];
+      userTripData.days.splice(evt.newIndex, 0, movedItem);
+    }
+  });
+}
+
+function saveAndDownload() {
+    let bodyText = "המסלול שלי לאיטליה:\n\n";
+    userTripData.days.forEach(day => {
+        bodyText += `${day.title}\n`;
+        bodyText += "------------------\n";
+        day.stops.forEach((stop, idx) => {
+            bodyText += `${idx+1}. ${stop.name} (${stop.duration_range})\n`;
+        });
+        bodyText += "\n";
+    });
+    bodyText += "נבנה בעזרת WorldTrip AI ✈️";
+
+    const blob = new Blob([bodyText], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'My_Italy_Trip.txt';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+}
+</script>
+</body>
+</html>
